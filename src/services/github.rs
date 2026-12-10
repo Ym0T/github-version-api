@@ -137,6 +137,10 @@ impl GitHubClient {
     ) -> anyhow::Result<Self> {
         // reqwest is built without a bundled crypto provider; use ring. This
         // fails harmlessly if the provider is already installed.
+        // rustls 0.23.48 deprecated the ring provider because it lacks
+        // post-quantum key exchange; that needs aws-lc-rs, which pulls in a
+        // C build that complicates the static musl release binary.
+        #[expect(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
 
         let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
