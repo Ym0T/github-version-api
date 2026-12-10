@@ -4,7 +4,19 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Also update transitive dependencies in Cargo.lock, like `cargo update` does.
+    allow:
+      - dependency-type: all
+    groups:
+      # One PR for all compatible updates instead of one PR per crate.
+      # Major updates still arrive as separate PRs, since they may need code changes.
+      cargo:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
