@@ -37,6 +37,7 @@ uses it too), so your updater needs its own.
 - [Behind a reverse proxy](#behind-a-reverse-proxy)
 - [Security](#security)
 - [Development](#development)
+- [Contributors](#-contributors)
 - [License](#license)
 
 ## How it works
@@ -221,6 +222,18 @@ cargo test
 
 The tests run against a small fake of the GitHub API and don't need network
 access.
+
+## 💙 Contributors
+
+A **huge thank you** to everyone who contributes to this project – whether through code, bug reports, feature ideas, testing, or helping others in the issues and discussions. 🙏
+
+<a href="https://github.com/Ym0T/github-version-api/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Ym0T/github-version-api" alt="Contributors" />
+</a>
+
+### Want to contribute?
+
+Contributions are always welcome! Feel free to open an [issue](https://github.com/Ym0T/github-version-api/issues) or submit a [pull request](https://github.com/Ym0T/github-version-api/pulls). ⭐ If this project is useful to you, consider giving the repo a star!
 
 ## License
 
