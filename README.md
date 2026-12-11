@@ -238,3 +238,11 @@ Contributions are always welcome! Feel free to open an [issue](https://github.co
 ## License
 
 [MIT](LICENSE)
+
+<br>
+
+<div align="center">
+
+API by [Ym0T](https://github.com/Ym0T)
+
+</div>
