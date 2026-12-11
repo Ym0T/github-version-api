@@ -1,20 +1,33 @@
 name: Release
 
+# Run from the Actions tab: "Release" -> "Run workflow" -> enter the new version.
+# Sets the version in Cargo.toml/Cargo.lock, tests and builds, then commits
+# "Release X.Y.Z" to main, tags vX.Y.Z and publishes the GitHub release with
+# the Linux binary attached. Nothing is pushed if any step before that fails.
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New version, e.g. 1.0.2"
+        required: true
+        type: string
 
 permissions:
   contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  linux-binary:
+  release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      # Needed to attach the binary to the release.
+      # Needed to push the release commit and tag and to create the release.
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,26 +39,59 @@ jobs:
           sudo apt-get install -y musl-tools
           rustup toolchain install stable --profile minimal --target x86_64-unknown-linux-musl
           rustup default stable
-      - name: Check that the tag matches Cargo.toml
+      - name: Check the version
+        id: version
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          if [ "$TAG" != "v$version" ]; then
-            echo "Tag $TAG does not match version $version in Cargo.toml"
+          version="${INPUT_VERSION#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$INPUT_VERSION' is not a version like 1.0.2"
             exit 1
           fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "::error::Tag v$version already exists"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Set the version in Cargo.toml and Cargo.lock
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # The first line starting with `version =` is the one in [package].
+          sed -i "0,/^version = \".*\"\$/s//version = \"$VERSION\"/" Cargo.toml
+          # Only rewrites this crate's own entry in Cargo.lock, no dependency updates.
+          cargo update --workspace
+          actual=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          if [ "$actual" != "$VERSION" ]; then
+            echo "::error::Cargo.toml has version $actual after the update, expected $VERSION"
+            exit 1
+          fi
+          git diff --stat
       - run: cargo test --locked
       # Static build, so it runs in any Linux container regardless of its glibc.
       - run: cargo build --release --locked --target x86_64-unknown-linux-musl
-      - name: Attach to release
+      - name: Commit, tag and push
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Release $VERSION" -- Cargo.toml Cargo.lock
+          git tag "v$VERSION"
+          git push --atomic --no-verify \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            HEAD:refs/heads/main "refs/tags/v$VERSION"
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir dist
           cp target/x86_64-unknown-linux-musl/release/version-api dist/version-api-x86_64-linux
           cd dist
           sha256sum version-api-x86_64-linux > version-api-x86_64-linux.sha256
-          gh release upload "$TAG" version-api-x86_64-linux version-api-x86_64-linux.sha256 \
-            --repo "$GITHUB_REPOSITORY" --clobber
+          gh release create "v$VERSION" \
+            version-api-x86_64-linux version-api-x86_64-linux.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "v$VERSION" --generate-notes --verify-tag
